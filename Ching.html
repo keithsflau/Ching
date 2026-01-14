@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>中文詞語填充練習</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 筆觸字體，讓例句看起來更像課本 */
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Noto Serif TC', serif;
+            background-color: #f0fdf4; /* 淺綠色背景護眼 */
+            touch-action: manipulation;
+            -webkit-user-select: none; /* 防止長按選取文字 */
+            user-select: none;
+        }
+
+        /* 畫板樣式 */
+        #canvas-container {
+            position: relative;
+            background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px);
+            background-size: 20px 20px;
+            background-color: #ffffff;
+            cursor: crosshair;
+            touch-action: none; /* 關鍵：防止在畫板上寫字時捲動頁面 */
+        }
+
+        /* 田字格背景效果 (CSS 模擬) */
+        .tian-grid {
+            background-image: 
+                linear-gradient(to right, #e5e7eb 1px, transparent 1px),
+                linear-gradient(to bottom, #e5e7eb 1px, transparent 1px);
+            background-size: 50% 50%;
+        }
+
+        .btn {
+            transition: transform 0.1s, opacity 0.2s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col items-center justify-center p-4">
+
+    <div id="start-screen" class="text-center w-full max-w-2xl bg-white p-8 rounded-2xl shadow-xl border-4 border-green-200">
+        <h1 class="text-4xl font-bold text-green-700 mb-4">📝 中文詞語填充練習</h1>
+        <p class="text-xl text-gray-600 mb-8">準備好挑戰 10 題了嗎？請在畫板上寫出答案！</p>
+        <button onclick="startQuiz()" class="btn bg-green-500 hover:bg-green-600 text-white text-2xl font-bold py-4 px-12 rounded-full shadow-lg">
+            開始練習
+        </button>
+    </div>
+
+    <div id="quiz-screen" class="hidden w-full max-w-3xl flex flex-col items-center">
+        
+        <div class="w-full flex justify-between items-end mb-2 px-2">
+            <span class="text-green-700 font-bold text-lg">第 <span id="current-q">1</span>/10 題</span>
+            <div class="w-1/2 bg-gray-200 rounded-full h-4">
+                <div id="progress-bar" class="bg-green-500 h-4 rounded-full transition-all duration-500" style="width: 10%"></div>
+            </div>
+        </div>
+
+        <div class="bg-white w-full rounded-2xl shadow-lg border-2 border-green-100 p-6 mb-4 min-h-[120px] flex items-center justify-center relative">
+            <h2 id="question-text" class="text-3xl md:text-4xl text-gray-800 leading-relaxed text-center font-bold">
+                </h2>
+        </div>
+
+        <div class="relative w-full aspect-[16/9] md:aspect-[2/1] bg-white rounded-xl shadow-inner border-4 border-dashed border-gray-300 overflow-hidden mb-4" id="canvas-wrapper">
+            <canvas id="drawing-canvas" class="w-full h-full tian-grid"></canvas>
+            
+            <button onclick="clearCanvas()" class="absolute top-2 right-2 bg-gray-100 hover:bg-gray-200 text-gray-600 p-2 rounded-lg shadow-sm text-sm border border-gray-300 z-10">
+                🧹 重寫
+            </button>
+
+            <div id="answer-overlay" class="hidden absolute inset-0 bg-white/90 z-20 flex flex-col items-center justify-center backdrop-blur-sm">
+                <p class="text-gray-500 text-lg mb-1">正確答案是：</p>
+                <div id="correct-answer-text" class="text-6xl font-bold text-red-600 tracking-widest bg-red-50 px-6 py-2 rounded-lg border-2 border-red-200">
+                    </div>
+            </div>
+        </div>
+
+        <div class="w-full flex gap-4">
+            <button id="check-btn" onclick="checkAnswer()" class="btn flex-1 bg-blue-500 hover:bg-blue-600 text-white text-2xl font-bold py-4 rounded-xl shadow-md">
+                🔍 核對答案
+            </button>
+            <button id="next-btn" onclick="nextQuestion()" class="hidden btn flex-1 bg-green-500 hover:bg-green-600 text-white text-2xl font-bold py-4 rounded-xl shadow-md">
+                下一題 ➜
+            </button>
+        </div>
+    </div>
+
+    <div id="end-screen" class="hidden text-center w-full max-w-2xl bg-white p-8 rounded-2xl shadow-xl border-4 border-yellow-200">
+        <div class="text-6xl mb-4">🌟</div>
+        <h1 class="text-4xl font-bold text-yellow-600 mb-4">練習完成！</h1>
+        <p class="text-xl text-gray-600 mb-8">你真的很努力，寫得很好！</p>
+        <button onclick="restartQuiz()" class="btn bg-yellow-500 hover:bg-yellow-600 text-white text-2xl font-bold py-4 px-12 rounded-full shadow-lg">
+            再來一次
+        </button>
+    </div>
+
+    <script>
+        // --- 1. 資料庫 (Vocabulary Data) ---
+        // 根據用戶提供的圖片詞彙生成的題庫
+        const fullVocabulary = [
+            { w: "灌水", s: "烏鴉把石子_____瓶子裏，水便升上來了。" },
+            { w: "滾進", s: "皮球_____了草叢裏，找也找不到了。" },
+            { w: "挽起", s: "爸爸_____袖子，準備動手修理水管。" },
+            { w: "趴", s: "小貓_____在窗台上曬太陽，十分寫意。" },
+            { w: "掏", s: "他在口袋裏_____了半天，終於找到了鑰匙。" },
+            { w: "摸", s: "媽媽輕輕地_____了_____我的頭，稱讚我做得好。" },
+            { w: "插", s: "請不要在隊伍中間_____隊。" },
+            { w: "撥", s: "他用手_____開前面的樹枝，繼續向前走。" },
+            { w: "揮", s: "他向我_____了_____手，表示再見。" },
+            { w: "七嘴八舌", s: "同學們_____地討論着剛才發生的趣事。" },
+            { w: "蹲", s: "小狗_____在門口，等待主人回家。" },
+            { w: "解決", s: "這道數學題很難，我想了很久才_____。" },
+            { w: "一桶", s: "工人提着_____油漆，準備粉刷牆壁。" },
+            { w: "半信半疑", s: "對於這個驚人的消息，大家都感到_____。" },
+            { w: "古時候", s: "_____，人們沒有飛機，去遠方要走很久。" },
+            { w: "官員", s: "那位_____做事公正，深受百姓愛戴。" },
+            { w: "柱子", s: "這座宮殿有很多粗大的_____支撐着。" },
+            { w: "到底", s: "這件事_____是誰做的？" },
+            { w: "大秤", s: "市場裏，肉販用_____來稱豬肉的重量。" },
+            { w: "宰", s: "農夫殺雞_____鵝，準備招待客人。" },
+            { w: "割", s: "農夫在田裏忙着_____稻草。" },
+            { w: "沿着", s: "請你_____這條小路一直走，就會看到學校。" },
+            { w: "船舷", s: "曹沖在_____上刻了一個記號。" },
+            { w: "稱", s: "媽媽用電子磅_____了一下麵粉的重量。" },
+            { w: "別人", s: "我們要學會尊重_____的意見。" },
+            { w: "議論", s: "大家都在_____這部剛上映的電影。" },
+            { w: "藏", s: "捉迷藏時，妹妹_____在衣櫃裏。" },
+            { w: "微笑", s: "老師面帶_____地看着我們。" },
+            { w: "依照", s: "請大家_____老師的指示排隊。" },
+            { w: "重量", s: "大象的_____比老虎重得多。" },
+            { w: "專門", s: "這間店是_____賣兒童圖書的。" },
+            { w: "騙子", s: "那個_____用假貨騙走了婆婆的錢。" },
+            { w: "吹奏", s: "哥哥正在房間裏_____笛子。" },
+            { w: "報酬", s: "工作完成後，他得到了一筆豐厚的_____。" },
+            { w: "優厚", s: "這家公司的福利十分_____，吸引很多人應徵。" },
+            { w: "賣力", s: "拔河比賽時，同學們都十分_____。" },
+            { w: "濫竽充數", s: "他根本不懂音樂，只是在樂隊裏_____。" },
+            { w: "繼承", s: "王子將來會_____國王的王位。" },
+            { w: "悠揚", s: "遠處傳來_____的鋼琴聲。" },
+            { w: "悅耳", s: "小鳥的歌聲十分_____動聽。" },
+            { w: "假扮", s: "萬聖節時，他_____成一個吸血鬼。" },
+            { w: "裝模作樣", s: "他其實很害怕，卻_____地說自己很大膽。" },
+            { w: "去世", s: "著名的科學家愛因斯坦已經_____多年。" },
+            { w: "眼鏡", s: "爺爺看報紙時，需要戴上老花_____。" },
+            { w: "圍巾", s: "冬天來了，媽媽織了一條溫暖的_____給我。" },
+            { w: "頸項", s: "長頸鹿有着長長的_____。" },
+            { w: "項鏈", s: "姐姐戴着一條閃閃發光的鑽石_____。" },
+            { w: "胡鬧", s: "上課時要專心，不可隨便_____。" },
+            { w: "客廳", s: "一家人正在_____裏看電視。" },
+            { w: "灰塵", s: "很久沒打掃了，桌子上積滿了_____。" },
+            { w: "掃帚", s: "我拿起_____，把地上的落葉掃乾淨。" },
+            { w: "戴上", s: "出門前，記得_____口罩。" },
+            { w: "披上", s: "天氣轉涼了，快點_____外套吧。" },
+            { w: "高聲", s: "他在圖書館裏_____喧嘩，被管理員責備。" },
+            { w: "辦法", s: "只要動動腦筋，總會想到解決_____的。" },
+            { w: "疊", s: "媽媽把洗好的衣服_____得整整齊齊。" },
+            { w: "市集", s: "假日的_____非常熱鬧，人山人海。" },
+            { w: "小販", s: "街邊的_____正在叫賣新鮮的水果。" },
+            { w: "顧客", s: "這家餐廳服務很好，深受_____喜愛。" },
+            { w: "兵器", s: "博物館裏展出了古代士兵使用的_____。" },
+            { w: "究竟", s: "你_____想去哪裏玩？" },
+            { w: "大言不慚", s: "他明明做不到，卻_____地說自己是第一名。" },
+            { w: "任何", s: "我們不應該錯過_____一個學習的機會。" },
+            { w: "諷刺", s: "這幅漫畫是用來_____那些不守規則的人。" },
+            { w: "行為", s: "隨地吐痰是不文明的_____。" },
+            { w: "抵觸", s: "這條新規則與舊規則有些_____。" },
+            { w: "觀眾", s: "魔術師的表演精彩絕倫，贏得_____的掌聲。" },
+            { w: "自相矛盾", s: "他剛才說東，現在說西，真是_____。" },
+            { w: "堅固", s: "這座橋樑建造得十分_____，可以抵擋強風。" },
+            { w: "結實", s: "運動員的身體非常_____。" },
+            { w: "得意忘形", s: "他考了一次第一名就_____，不再努力了。" },
+            { w: "請教", s: "我有不明白的問題，會向老師_____。" },
+            { w: "慌忙", s: "快要遲到了，他_____地吃完早餐就出門。" },
+            { w: "鋒利", s: "這把刀子很_____，小心割到手。" },
+            { w: "交換", s: "我和好朋友_____了禮物。" },
+            { w: "投進", s: "籃球員把球準確地_____了籃框。" },
+            { w: "羞澀", s: "那個小女孩見到陌生人，感到有點_____。" },
+            { w: "拒絕", s: "他_____了陌生人的糖果。" },
+            { w: "要求", s: "老師_____我們準時交功課。" },
+            { w: "施捨", s: "他心地善良，經常_____食物給窮人。" },
+            { w: "匆忙", s: "爸爸_____地喝了一口咖啡就去上班了。" },
+            { w: "跌", s: "小明不小心_____倒了，膝蓋受了傷。" },
+            { w: "道謝", s: "別人幫助了你，你應該向他_____。" },
+            { w: "歡悅", s: "聽到放假的消息，大家都充滿了_____的心情。" }
+        ];
+
+        // --- 2. 應用程式狀態 ---
+        let currentQuestions = [];
+        let currentIndex = 0;
+        let canvas, ctx;
+        let isDrawing = false;
+        let rect;
+
+        // --- 3. 初始化與 Canvas 設置 ---
+        window.onload = function() {
+            canvas = document.getElementById('drawing-canvas');
+            ctx = canvas.getContext('2d');
+            
+            // 處理視窗大小改變
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas();
+
+            // 綁定繪畫事件
+            bindEvents();
+        };
+
+        function resizeCanvas() {
+            if (!canvas) return;
+            const parent = document.getElementById('canvas-wrapper');
+            // 設定 Canvas 實際像素大小等於顯示大小 (解決模糊問題)
+            canvas.width = parent.clientWidth;
+            canvas.height = parent.clientHeight;
+            
+            // 重設筆觸樣式 (resize 會重置 context)
+            setBrushStyle();
+        }
+
+        function setBrushStyle() {
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = '#000000';
+        }
+
+        // --- 4. 繪圖邏輯 (核心功能) ---
+        function bindEvents() {
+            // 滑鼠事件
+            canvas.addEventListener('mousedown', startPosition);
+            canvas.addEventListener('mouseup', endPosition);
+            canvas.addEventListener('mousemove', draw);
+            
+            // 觸控事件 (iPad 關鍵)
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault(); // 防止滾動
+                const touch = e.touches[0];
+                const mouseEvent = new MouseEvent("mousedown", {
+                    clientX: touch.clientX,
+                    clientY: touch.clientY
+                });
+                canvas.dispatchEvent(mouseEvent);
+            }, { passive: false });
+
+            canvas.addEventListener('touchend', (e) => {
+                const mouseEvent = new MouseEvent("mouseup", {});
+                canvas.dispatchEvent(mouseEvent);
+            });
+
+            canvas.addEventListener('touchmove', (e) => {
+                e.preventDefault(); // 防止滾動
+                const touch = e.touches[0];
+                const mouseEvent = new MouseEvent("mousemove", {
+                    clientX: touch.clientX,
+                    clientY: touch.clientY
+                });
+                canvas.dispatchEvent(mouseEvent);
+            }, { passive: false });
+        }
+
+        function startPosition(e) {
+            isDrawing = true;
+            draw(e);
+        }
+
+        function endPosition() {
+            isDrawing = false;
+            ctx.beginPath();
+        }
+
+        function draw(e) {
+            if (!isDrawing) return;
+            
+            // 獲取準確座標
+            rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+        }
+
+        function clearCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            setBrushStyle(); // 清除後確保樣式還在
+        }
+
+        // --- 5. 遊戲流程邏輯 ---
+        function startQuiz() {
+            // 隨機選 10 題
+            const shuffled = [...fullVocabulary].sort(() => 0.5 - Math.random());
+            currentQuestions = shuffled.slice(0, 10);
+            currentIndex = 0;
+
+            // UI 切換
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('end-screen').classList.add('hidden');
+            document.getElementById('quiz-screen').classList.remove('hidden');
+
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            const q = currentQuestions[currentIndex];
+            
+            // 更新進度
+            document.getElementById('current-q').innerText = currentIndex + 1;
+            document.getElementById('progress-bar').style.width = `${((currentIndex + 1) / 10) * 100}%`;
+
+            // 更新題目 (將底線部分變得明顯)
+            const displaySentence = q.s.replace('_____', '<span class="border-b-4 border-green-500 text-green-600 px-2">_____</span>');
+            document.getElementById('question-text').innerHTML = displaySentence;
+
+            // 重置畫布與按鈕
+            clearCanvas();
+            document.getElementById('answer-overlay').classList.add('hidden');
+            document.getElementById('check-btn').classList.remove('hidden');
+            document.getElementById('next-btn').classList.add('hidden');
+            
+            // 確保 Canvas 大小正確
+            setTimeout(resizeCanvas, 50);
+        }
+
+        function checkAnswer() {
+            const currentQ = currentQuestions[currentIndex];
+            
+            // 顯示答案
+            document.getElementById('correct-answer-text').innerText = currentQ.w;
+            document.getElementById('answer-overlay').classList.remove('hidden');
+            
+            // 切換按鈕
+            document.getElementById('check-btn').classList.add('hidden');
+            document.getElementById('next-btn').classList.remove('hidden');
+        }
+
+        function nextQuestion() {
+            currentIndex++;
+            if (currentIndex < 10) {
+                loadQuestion();
+            } else {
+                showSummary();
+            }
+        }
+
+        function showSummary() {
+            document.getElementById('quiz-screen').classList.add('hidden');
+            document.getElementById('end-screen').classList.remove('hidden');
+        }
+
+        function restartQuiz() {
+            startQuiz();
+        }
+    </script>
+</body>
+</html>
